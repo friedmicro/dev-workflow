@@ -57,7 +57,7 @@ Make a copy of `serpentdevflowconfig.example.yaml` and change it to `serpentdevf
 Build the serpent prompt binary with `cargo build --release` and move it to a location that makes sense to you.
 
 ## Use
-To sync repos just run `python main.py`. It is expected that the requests library and pyyaml libraries are globally installed on your system, but most Linux distros ship with this. For mac you might need to load these in or create a virtualenv.
+To sync repos just run `python main.py`. It is expected that the requests library and pyyaml libraries are globally installed on your system, but most Linux distros ship with this. For mac you might need to load these in or create a virtualenv. You can pass in `--unsafe` if you are ok with the repo being deleted otherwise it would be best to do fix why it can't pull (this flag was originally added for force push handling on my internal git repos).
 
 To switch the origin on a repo just run `pwswitch` in your terminal and it will switch between github\gitea.
 

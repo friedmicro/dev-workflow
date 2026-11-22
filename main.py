@@ -1,5 +1,7 @@
 from ast import Expression
+import argparse
 import json
+import shutil
 import subprocess
 from pathlib import Path
 import requests
@@ -95,13 +97,14 @@ def get_dir_name(http_url):
     return http_url.split("/")[-1]
 
 
-def sync_repo(http_url, git_root):
+def sync_repo(http_url, git_root, unsafe=False):
     git_directory = get_dir_name(http_url)
+    repo_dir = git_root + "/" + git_directory
     try:
-        if Path(git_root + "/" + git_directory).is_dir():
+        if Path(repo_dir).is_dir():
             result = subprocess.run(
                 ["git", "pull"],
-                cwd=git_root + "/" + git_directory,
+                cwd=repo_dir,
                 capture_output=True,
                 text=True,
                 check=True
@@ -117,25 +120,55 @@ def sync_repo(http_url, git_root):
             )
         print("Git operation:\n", result.stdout)
     except subprocess.CalledProcessError as e:
-        # Given an actual outage this will crash this script, but this is unlikely and the target user is a developer who is running this
-        # manually so this code simplicity is worth the risk
-        print("Git operation, call stack on follows (retrying): ")
-        print(http_url)
-        print(e.stderr)
-        sync_repo(http_url, git_root)
+        if unsafe:
+            if is_git_repo(repo_dir):
+                print("UNSAFE MODE: pull failed for {}...wiping and redownloading".format(http_url))
+                shutil.rmtree(repo_dir)
+            sync_repo(http_url, git_root)
+        else:
+            # Given an actual outage this will crash this script, but this is unlikely and the target user is a developer who is running this
+            # manually so this code simplicity is worth the risk
+            print("Git operation, call stack on follows (retrying): ")
+            print(http_url)
+            print(e.stderr)
+            sync_repo(http_url, git_root)
+
+
+def is_git_repo(repo_dir):
+    result = subprocess.run(
+        ["git", "rev-parse", "--is-inside-work-tree"],
+        cwd=repo_dir,
+        capture_output=True,
+        text=True,
+    )
+    return result.returncode == 0 and result.stdout.strip() == "true"
+
+
+def parse_args():
+    parser = argparse.ArgumentParser(
+        description="Clone or pull all Gitea repos and regenerate the shell state file."
+    )
+    parser.add_argument(
+        "--unsafe",
+        action="store_true",
+        help="On a pull error, delete the local clone and re-clone it instead of retrying. "
+             "This discards any uncommitted local changes in the affected repo.",
+    )
+    return parser.parse_args()
 
 
 def main():
+    args = parse_args()
     backup_urls, local_urls = fetch_gitea_repos()
     print("Backup URLs")
     for http_url in backup_urls:
-        sync_repo(http_url, repo_backup_location)
+        sync_repo(http_url, repo_backup_location, unsafe=args.unsafe)
         print(http_url)
 
     print("Personal URLs")
     for http_url in local_urls:
         serpent_shell_data["gitea_origins"].append(form_gitea_http_git(http_url))
-        sync_repo(http_url, repo_local_location)
+        sync_repo(http_url, repo_local_location, unsafe=args.unsafe)
         print(http_url)
 
     map_github_upstreams()
